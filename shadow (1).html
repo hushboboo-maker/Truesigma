@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow</title>
+<style>
+  :root {
+    --bg: #0e0e14; --bar: #17171f; --tab: #1e1e28; --tab-on: #2a2a38;
+    --text: #e8e8f0; --muted: #8a8a9c; --accent: #8b5cf6; --line: #2c2c3a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  #tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 6px 0; background: var(--bar);
+    overflow-x: auto; scrollbar-width: none; }
+  .tab { display: flex; align-items: center; gap: 6px; min-width: 110px; max-width: 200px; flex: 0 1 200px;
+    padding: 7px 8px; background: var(--tab); border-radius: 8px 8px 0 0; cursor: pointer; color: var(--muted); }
+  .tab.on { background: var(--tab-on); color: var(--text); }
+  .tab img { width: 16px; height: 16px; border-radius: 3px; flex: none; }
+  .tab span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 15px; padding: 0 2px; border-radius: 4px; }
+  .tab button:hover { background: #ffffff1f; }
+  #newtab { background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; padding: 4px 10px; }
+  #newtab:hover { color: var(--text); }
+  #toolbar { display: flex; gap: 6px; padding: 6px; background: var(--tab-on); border-bottom: 1px solid var(--line); }
+  #toolbar button { background: none; border: 0; color: var(--text); font-size: 17px; width: 32px; height: 32px;
+    border-radius: 6px; cursor: pointer; }
+  #toolbar button:hover { background: #ffffff1a; }
+  #url { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 16px; padding: 0 14px; height: 32px; font: inherit; outline: none; }
+  #url:focus { border-color: var(--accent); }
+  #views { position: relative; flex: 1; min-height: 0; }
+  .view { position: absolute; inset: 0; display: none; }
+  .view.on { display: block; }
+  iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  .home { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    background: radial-gradient(circle at 50% 30%, #1d1535, var(--bg) 70%); padding: 20px; }
+  .home.on { display: flex; }
+  .home h1 { margin: 0; font-size: 44px; letter-spacing: 1px; }
+  .home input { width: min(560px, 90vw); height: 46px; border-radius: 24px; border: 1px solid var(--line);
+    background: var(--bar); color: var(--text); padding: 0 20px; font: inherit; font-size: 16px; outline: none; }
+  .home input:focus { border-color: var(--accent); }
+  .links { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .links a { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px; padding: 12px 6px;
+    background: var(--bar); border-radius: 12px; color: var(--text); text-decoration: none; cursor: pointer; font-size: 12px; }
+  .links a:hover { background: var(--tab-on); }
+  .links img { width: 28px; height: 28px; }
+  #status { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--bar);
+    border: 1px solid var(--line); padding: 8px 16px; border-radius: 10px; display: none; z-index: 5; }
+  #status.err { border-color: #ef4444; }
+  #panel { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 10; }
+  #panel.on { display: flex; }
+  #panel .box { background: var(--bar); border: 1px solid var(--line); border-radius: 14px; padding: 20px;
+    width: min(440px, 92vw); display: grid; gap: 10px; }
+  #panel label { color: var(--muted); font-size: 12px; }
+  #panel input, #panel select { height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); padding: 0 10px; font: inherit; }
+  #panel .row { display: flex; gap: 8px; justify-content: flex-end; }
+  #panel .row button { padding: 8px 14px; border-radius: 8px; border: 0; cursor: pointer; background: var(--tab-on); color: var(--text); }
+  #panel .row button.go { background: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="tabs"><button id="newtab" title="New tab">+</button></div>
+  <div id="toolbar">
+    <button id="back" title="Back">←</button>
+    <button id="fwd" title="Forward">→</button>
+    <button id="reload" title="Reload">⟳</button>
+    <button id="home" title="Home">⌂</button>
+    <input id="url" placeholder="Search or enter address" autocomplete="off" spellcheck="false">
+    <button id="settings" title="Settings">⚙</button>
+  </div>
+  <div id="views"></div>
+</div>
+
+<div id="status"></div>
+
+<div id="panel">
+  <div class="box">
+    <b>Settings</b>
+    <label for="engine">Search engine</label>
+    <select id="engine">
+      <option value="https://duckduckgo.com/?q=%s">DuckDuckGo</option>
+      <option value="https://www.google.com/search?q=%s">Google</option>
+      <option value="https://www.bing.com/search?q=%s">Bing</option>
+    </select>
+    <label for="wisp">Wisp server</label>
+    <input id="wisp" spellcheck="false">
+    <label for="transport">Transport</label>
+    <select id="transport">
+      <option value="/epoxy/index.mjs">Epoxy</option>
+      <option value="/libcurl/index.mjs">Libcurl</option>
+    </select>
+    <div class="row"><button id="cancel">Cancel</button><button id="save" class="go">Save &amp; reload</button></div>
+  </div>
+</div>
+
+<!-- Needs to be served from the same origin as your ShadowV3 server (put this file in /public). -->
+<script src="/uv/uv.bundle.js"></script>
+<script src="/uv/uv.config.js"></script>
+<script type="module">
+// uv.config.js installs its own onload/open hooks meant for proxied pages; undo them for this top-level shell.
+window.onload = null;
+if (window._open) window.open = window._open;
+
+const $ = (id) => document.getElementById(id);
+const cfg = window.__uv$config;
+const store = {
+  get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+const settings = {
+  engine: store.get("engine", "https://duckduckgo.com/?q=%s"),
+  wisp: store.get("wisp", `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`),
+  transport: store.get("transport", "/epoxy/index.mjs"),
+};
+
+const shortcuts = [
+  { name: "DuckDuckGo", url: "https://duckduckgo.com" },
+  { name: "Wikipedia", url: "https://wikipedia.org" },
+  { name: "YouTube", url: "https://youtube.com" },
+  { name: "Reddit", url: "https://reddit.com" },
+  { name: "GitHub", url: "https://github.com" },
+];
+const favicon = (u) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u)}&sz=32`;
+
+function status(msg, err = false, ms = 4000) {
+  const s = $("status");
+  s.textContent = msg; s.className = err ? "err" : ""; s.style.display = "block";
+  clearTimeout(status.t); if (ms) status.t = setTimeout(() => (s.style.display = "none"), ms);
+}
+
+// ---------- URL helpers ----------
+function toTarget(input) {
+  input = input.trim();
+  if (!input) return "";
+  try { const u = new URL(input); if (/^https?:$/.test(u.protocol)) return u.toString(); } catch {}
+  if (!/\s/.test(input) && /^[^\s/]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(input)) return "https://" + input;
+  return settings.engine.replace("%s", encodeURIComponent(input));
+}
+const proxied = (url) => cfg.prefix + cfg.encodeUrl(url);
+function realUrl(href) {
+  try {
+    const u = new URL(href);
+    const base = cfg.prefix;
+    if (u.origin === location.origin && u.pathname.startsWith(base))
+      return cfg.decodeUrl(href.slice(location.origin.length + base.length));
+  } catch {}
+  return "";
+}
+
+// ---------- Tabs ----------
+let tabs = [], active = null, nextId = 1;
+
+function makeTab(url) {
+  const id = nextId++;
+  const el = document.createElement("div"); el.className = "tab";
+  el.innerHTML = '<img alt=""><span>New Tab</span><button title="Close">×</button>';
+  $("tabs").insertBefore(el, $("newtab"));
+
+  const view = document.createElement("div"); view.className = "view home";
+  view.innerHTML = '<h1>Shadow</h1><input placeholder="Search the web or enter a URL" autocomplete="off"><div class="links"></div>';
+  const links = view.querySelector(".links");
+  for (const s of shortcuts) {
+    const a = document.createElement("a");
+    const img = document.createElement("img"); img.src = favicon(s.url);
+    a.append(img, document.createTextNode(s.name));
+    a.onclick = () => go(tab, s.url);
+    links.append(a);
+  }
+  const frame = document.createElement("iframe");
+  frame.style.display = "none";
+  frame.setAttribute("allow", "fullscreen; autoplay; clipboard-write");
+  view.append(frame);
+  $("views").append(view);
+
+  const tab = { id, el, view, frame, url: "", title: "New Tab" };
+  view.querySelector("input").addEventListener("keydown", (e) => { if (e.key === "Enter") go(tab, e.target.value); });
+  el.addEventListener("click", (e) => { if (e.target.tagName === "BUTTON") closeTab(tab); else select(tab); });
+  frame.addEventListener("load", () => sync(tab));
+  tabs.push(tab);
+  select(tab);
+  if (url) go(tab, url);
+  return tab;
+}
+
+function select(tab) {
+  active = tab;
+  for (const t of tabs) {
+    t.el.classList.toggle("on", t === tab);
+    t.view.classList.toggle("on", t === tab);
+  }
+  $("url").value = tab.url;
+  if (!tab.url) setTimeout(() => tab.view.querySelector("input")?.focus(), 0);
+}
+
+function closeTab(tab) {
+  const i = tabs.indexOf(tab);
+  tab.el.remove(); tab.view.remove(); tabs.splice(i, 1);
+  if (!tabs.length) return makeTab();
+  if (active === tab) select(tabs[Math.max(0, i - 1)]);
+}
+
+function setMeta(tab, title, icon) {
+  tab.title = title || tab.title;
+  tab.el.querySelector("span").textContent = tab.title;
+  tab.el.querySelector("img").src = icon || "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+}
+
+function sync(tab) {
+  let href = "";
+  try { href = tab.frame.contentWindow.location.href; } catch { return; }
+  const real = realUrl(href);
+  if (!real) return;
+  tab.url = real;
+  let title = "";
+  try { title = tab.frame.contentDocument.title; } catch {}
+  setMeta(tab, title || new URL(real).hostname, favicon(real));
+  if (tab === active) $("url").value = real;
+}
+
+let ready;
+async function go(tab, input) {
+  const target = toTarget(input);
+  if (!target) return;
+  try { await ready; } catch (e) { return status("Proxy not ready: " + e.message, true, 0); }
+  tab.url = target;
+  tab.frame.style.display = "block";
+  tab.frame.src = proxied(target);
+  setMeta(tab, new URL(target).hostname, favicon(target));
+  if (tab === active) $("url").value = target;
+}
+
+// hooks used by uv.config.js inside proxied pages (window.open -> new tab, title/url updates)
+window.tabs = { createTab: (url) => makeTab(url), updateHistory() {} };
+window.updateOmni = () => active && sync(active);
+window.setTab = () => active && sync(active);
+setInterval(() => { for (const t of tabs) if (t.url) sync(t); }, 1000);
+
+// ---------- Toolbar ----------
+$("newtab").onclick = () => makeTab();
+$("url").addEventListener("keydown", (e) => { if (e.key === "Enter" && active) { go(active, e.target.value); e.target.blur(); } });
+$("url").addEventListener("focus", (e) => e.target.select());
+$("back").onclick = () => { try { active.frame.contentWindow.history.back(); } catch {} };
+$("fwd").onclick = () => { try { active.frame.contentWindow.history.forward(); } catch {} };
+$("reload").onclick = () => { try { active.frame.contentWindow.location.reload(); } catch {} };
+$("home").onclick = () => {
+  active.url = ""; active.frame.style.display = "none"; active.frame.src = "about:blank";
+  setMeta(active, "New Tab", ""); $("url").value = "";
+};
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "l") { e.preventDefault(); $("url").focus(); }
+  if (e.altKey && e.key === "t") { e.preventDefault(); makeTab(); }
+  if (e.altKey && e.key === "w") { e.preventDefault(); active && closeTab(active); }
+});
+
+// ---------- Settings ----------
+$("settings").onclick = () => {
+  $("engine").value = settings.engine; $("wisp").value = settings.wisp; $("transport").value = settings.transport;
+  $("panel").classList.add("on");
+};
+$("cancel").onclick = () => $("panel").classList.remove("on");
+$("save").onclick = () => {
+  store.set("engine", $("engine").value); store.set("wisp", $("wisp").value.trim()); store.set("transport", $("transport").value);
+  location.reload();
+};
+
+// ---------- Boot: everything is loaded from the Shadow server this file sits on ----------
+const REQUIRED = ["/sw.js", "/uv/uv.bundle.js", "/uv/uv.config.js", "/baremux/index.mjs", "/baremux/worker.js"];
+
+async function preflight() {
+  if (location.protocol === "file:")
+    throw new Error("Open this through your Shadow server (e.g. http://localhost:8080/shadow.html), not from disk.");
+  const missing = [];
+  await Promise.all(REQUIRED.map(async (path) => {
+    try { const r = await fetch(path, { method: "HEAD", cache: "no-store" }); if (!r.ok) missing.push(path); }
+    catch { missing.push(path); }
+  }));
+  if (missing.length)
+    throw new Error("Not found on this server: " + missing.join(", ") + ". Put shadow.html in the public/ folder of a running ShadowV3 server and open it from there.");
+  if (!cfg) throw new Error("Ultraviolet config didn't load (/uv/uv.config.js).");
+}
+
+function wispReachable(url, ms = 4000) {
+  return new Promise((resolve) => {
+    let ws, done = false;
+    const end = (ok) => { if (done) return; done = true; try { ws.close(); } catch {} resolve(ok); };
+    try { ws = new WebSocket(url); } catch { return resolve(false); }
+    ws.onopen = () => end(true); ws.onerror = () => end(false); setTimeout(() => end(false), ms);
+  });
+}
+
+async function boot() {
+  await preflight();
+  if (!("serviceWorker" in navigator)) throw new Error("Service workers aren't available (HTTPS or localhost is required).");
+  const { BareMuxConnection } = await import("/baremux/index.mjs");
+  await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  await navigator.serviceWorker.ready;
+
+  const conn = new BareMuxConnection("/baremux/worker.js");
+  const order = [settings.transport, ...["/epoxy/index.mjs", "/libcurl/index.mjs"].filter((t) => t !== settings.transport)];
+  let used = "", lastErr;
+  for (const t of order) {
+    try { await conn.setTransport(t, [{ wisp: settings.wisp }]); used = t; break; } catch (e) { lastErr = e; }
+  }
+  if (!used) throw new Error("Couldn't start a transport: " + (lastErr?.message || lastErr));
+  if (!(await wispReachable(settings.wisp)))
+    status("Wisp server not reachable at " + settings.wisp + ". Pages won't load until it is (check Settings).", true, 0);
+  return used;
+}
+ready = boot();
+ready.then((t) => { if (!$("status").classList.contains("err")) status("Proxy ready (" + t.split("/")[1] + ")", false, 1500); })
+     .catch((e) => status("Setup failed: " + e.message, true, 0));
+
+makeTab();
+</script>
+</body>
+</html>
